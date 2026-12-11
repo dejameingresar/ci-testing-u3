@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TaskFlow · Testing Automation</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#f4f6fb;color:#14213b}
+header{background:linear-gradient(120deg,#111c3a,#243a73);color:#fff;padding:22px 38px;display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:13px}
+.logo{width:42px;height:42px;border-radius:11px;background:#22b07d;display:grid;place-items:center;font-weight:800;font-size:19px}
+h1{margin:0;font-size:20px}
+header p{margin:3px 0 0;font-size:12px;color:#b9c8ef}
+.repo{color:#dce6ff;text-decoration:none;font-size:13px;border:1px solid #6279b5;padding:9px 13px;border-radius:8px}
+main{max-width:880px;margin:0 auto;padding:30px 18px 60px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:20px}
+.card{background:#fff;border:1px solid #e3e8f2;border-radius:14px;padding:16px 18px;box-shadow:0 6px 18px #16213a0a}
+.card span{font-size:10.5px;text-transform:uppercase;letter-spacing:1px;color:#7a86a0;font-weight:700}
+.card strong{display:block;font-size:24px;margin-top:6px}
+.panel{background:#fff;border:1px solid #e3e8f2;border-radius:16px;box-shadow:0 8px 24px #16213a0d;overflow:hidden}
+.composer{display:flex;gap:10px;padding:18px;border-bottom:1px solid #eef1f7}
+input{flex:1;padding:12px 14px;border:1px solid #dbe2ef;border-radius:10px;font-size:14px}
+input:focus{outline:2px solid #22b07d55;border-color:#22b07d}
+button{background:#22b07d;color:#fff;border:0;border-radius:10px;padding:12px 18px;font-weight:700;cursor:pointer;font-size:14px}
+button.secondary{background:#eef2fb;color:#33509a}
+.filters{display:flex;gap:8px;padding:12px 18px;border-bottom:1px solid #eef1f7;flex-wrap:wrap}
+.filter{background:#f1f4fb;color:#3a4a70;border:0;border-radius:999px;padding:7px 13px;font-size:12.5px;cursor:pointer;font-weight:700}
+.filter.active{background:#243a73;color:#fff}
+ul{list-style:none;margin:0;padding:8px 0}
+li{display:flex;align-items:center;gap:12px;padding:13px 18px;border-bottom:1px solid #f0f3f9}
+li:last-child{border-bottom:0}
+li.done .text{text-decoration:line-through;color:#8a96ad}
+.check{width:20px;height:20px;accent-color:#22b07d;cursor:pointer}
+.text{flex:1;font-size:14px}
+.delete{background:#fff0f0;color:#b33535;padding:7px 11px;font-size:12px;border-radius:8px}
+.empty{padding:26px 18px;color:#7a86a0;font-size:14px;text-align:center}
+.hint{padding:10px 18px;color:#b33535;font-size:12.5px;display:none}
+.hint.show{display:block}
+footer{max-width:880px;margin:0 auto;padding:0 18px 40px;color:#7a86a0;font-size:12px}
+@media(max-width:600px){.cards{grid-template-columns:1fr}header{padding:18px 20px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><div class="logo">T</div><div><h1>TaskFlow</h1><p>SI-784 · Calidad y Pruebas de Software · Actividad Grupal 01-03</p></div></div>
+  <a class="repo" href="https://gitlab.com/si-784/testing-automation-u3" target="_blank" rel="noopener">Ver repositorio</a>
+</header>
+<main>
+  <div class="cards">
+    <div class="card"><span>Total</span><strong id="stat-total">0</strong></div>
+    <div class="card"><span>Completadas</span><strong id="stat-done">0</strong></div>
+    <div class="card"><span>Pendientes</span><strong id="stat-pending">0</strong></div>
+  </div>
+  <section class="panel">
+    <form class="composer" id="form">
+      <label for="task" style="position:absolute;left:-9999px">Nueva tarea</label>
+      <input id="task" placeholder="Escribe una tarea y presiona Enter" autocomplete="off">
+      <button type="submit" id="add">Agregar</button>
+      <button type="button" class="secondary" id="clear-done">Limpiar completadas</button>
+    </form>
+    <div class="hint" id="hint">La tarea no puede estar vacía.</div>
+    <div class="filters" role="group" aria-label="Filtros">
+      <button type="button" class="filter active" data-filter="all">Todas</button>
+      <button type="button" class="filter" data-filter="pending">Pendientes</button>
+      <button type="button" class="filter" data-filter="done">Completadas</button>
+    </div>
+    <ul id="list" aria-live="polite"></ul>
+    <div class="empty" id="empty">No hay tareas todavía.</div>
+  </section>
+</main>
+<footer>Las tareas se guardan en localStorage. Pruebas E2E con Playwright ejecutadas por GitLab CI.</footer>
+<script>
+(function () {
+  var KEY = 'taskflow.tasks.v1';
+  var state = { tasks: [], filter: 'all' };
+
+  var form = document.getElementById('form');
+  var input = document.getElementById('task');
+  var list = document.getElementById('list');
+  var empty = document.getElementById('empty');
+  var hint = document.getElementById('hint');
+
+  function load() {
+    try { state.tasks = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { state.tasks = []; }
+    if (!Array.isArray(state.tasks)) state.tasks = [];
+  }
+  function save() { localStorage.setItem(KEY, JSON.stringify(state.tasks)); }
+
+  function visible() {
+    if (state.filter === 'pending') return state.tasks.filter(function (t) { return !t.done; });
+    if (state.filter === 'done') return state.tasks.filter(function (t) { return t.done; });
+    return state.tasks;
+  }
+
+  function render() {
+    var items = visible();
+    list.innerHTML = '';
+    items.forEach(function (t) {
+      var li = document.createElement('li');
+      li.className = t.done ? 'done' : '';
+      li.setAttribute('data-task', t.id);
+
+      var cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.className = 'check';
+      cb.checked = t.done;
+      cb.setAttribute('aria-label', 'Completar ' + t.text);
+      cb.addEventListener('change', function () { toggle(t.id); });
+
+      var span = document.createElement('span');
+      span.className = 'text';
+      span.textContent = t.text;
+
+      var del = document.createElement('button');
+      del.className = 'delete';
+      del.type = 'button';
+      del.textContent = 'Eliminar';
+      del.setAttribute('aria-label', 'Eliminar ' + t.text);
+      del.addEventListener('click', function () { remove(t.id); });
+
+      li.appendChild(cb);
+      li.appendChild(span);
+      li.appendChild(del);
+      list.appendChild(li);
+    });
+
+    empty.style.display = items.length ? 'none' : 'block';
+    var total = state.tasks.length;
+    var done = state.tasks.filter(function (t) { return t.done; }).length;
+    document.getElementById('stat-total').textContent = total;
+    document.getElementById('stat-done').textContent = done;
+    document.getElementById('stat-pending').textContent = total - done;
+  }
+
+  function add(text) {
+    state.tasks.push({ id: String(Date.now()) + '-' + Math.random().toString(16).slice(2), text: text, done: false });
+    save(); render();
+  }
+  function toggle(id) {
+    state.tasks = state.tasks.map(function (t) { return t.id === id ? { id: t.id, text: t.text, done: !t.done } : t; });
+    save(); render();
+  }
+  function remove(id) {
+    state.tasks = state.tasks.filter(function (t) { return t.id !== id; });
+    save(); render();
+  }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var text = input.value.trim();
+    if (!text) { hint.classList.add('show'); return; }
+    hint.classList.remove('show');
+    add(text);
+    input.value = '';
+    input.focus();
+  });
+
+  document.getElementById('clear-done').addEventListener('click', function () {
+    state.tasks = state.tasks.filter(function (t) { return !t.done; });
+    save(); render();
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('.filter'), function (btn) {
+    btn.addEventListener('click', function () {
+      state.filter = btn.getAttribute('data-filter');
+      Array.prototype.forEach.call(document.querySelectorAll('.filter'), function (b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      render();
+    });
+  });
+
+  load(); render();
+})();
+</script>
+</body>
+</html>
