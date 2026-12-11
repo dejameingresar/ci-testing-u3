@@ -33,4 +33,4 @@ npm test
 1. **test**: imagen oficial de Playwright, `npm ci`, `npx playwright test`. Si una prueba falla, el pipeline se detiene.
 2. **pages**: publica `public/` como sitio estático. Solo corre en `main`.
 
-URL de Pages: `https://si-784.gitlab.io/testing-automation-u3/`
+URL de Pages: `https://testing-automation-u-3-302071.gitlab.io/`
